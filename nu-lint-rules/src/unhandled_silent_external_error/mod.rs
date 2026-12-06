@@ -210,8 +210,8 @@ impl Walk<'_> {
                             format!(
                                 "External command '{name}' fails silently: {reason}, so nu raises \
                                  no error on a non-zero exit. Run it as a statement (`o> /dev/null` \
-                                 to drop output), collect it first, or check 'complete''s \
-                                 'exit_code' on it alone."
+                                 to drop output), collect it first, or pipe it alone to \
+                                 `complete` and check `exit_code`."
                             ),
                             element.expr.span,
                         )
