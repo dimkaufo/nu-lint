@@ -97,6 +97,7 @@ sequential = false
 # unchecked_cell_path_index = "warning"
 # unchecked_get_index = "warning"
 # unhandled_external_error = "warning"
+# unhandled_silent_external_error = "warning"
 # spread_list_to_external = "warning"
 # glob_may_drop_quotes = "warning"
 # require_main_with_stdin = "error"
