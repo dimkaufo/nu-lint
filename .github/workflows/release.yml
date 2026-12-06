@@ -1,0 +1,55 @@
+# Fork release: builds the same archives upstream publishes on Codeberg
+# (nu-lint-<target>.tar.gz + sha256sum.txt) so mise's github: backend can install them.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-14 }
+          - { target: x86_64-apple-darwin, os: macos-14 }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: toolchain (rust-toolchain.toml) + target
+        run: rustup show && rustup target add ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: archive
+        run: tar -czf nu-lint-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release nu-lint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nu-lint-${{ matrix.target }}
+          path: nu-lint-${{ matrix.target }}.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: checksums
+        run: sha256sum nu-lint-*.tar.gz > sha256sum.txt
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" nu-lint-*.tar.gz sha256sum.txt \
+            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" \
+            --notes "Fork of codeberg.org/wvhulle/nu-lint: LSP resolves relative use/source from the document's directory."
