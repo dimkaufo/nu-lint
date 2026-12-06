@@ -73,6 +73,18 @@ fn is_transparent(pipeline: &Pipeline, idx: usize, context: &LintContext) -> boo
     }
 }
 
+/// True when the element's blocks yield its own value, so as a statement nu raises on their tail:
+/// `if`, `for`, `while`, `loop`, `with-env`, `each`, `par-each`. (`do` and def bodies stay silent.)
+fn is_statement_body(pipeline: &Pipeline, idx: usize, context: &LintContext) -> bool {
+    let Expr::Call(call) = &pipeline.elements[idx].expr.expr else {
+        return false;
+    };
+    matches!(
+        call.builtin_name(context),
+        Some("if" | "for" | "while" | "loop" | "with-env" | "each" | "par-each")
+    )
+}
+
 /// True when the element at `idx` is a `do` that already handles failures inside it:
 /// `do --ignore-errors { … }`, or `do { … } | complete`.
 fn is_checking_do(pipeline: &Pipeline, idx: usize, context: &LintContext) -> bool {
@@ -88,14 +100,15 @@ fn is_checking_do(pipeline: &Pipeline, idx: usize, context: &LintContext) -> boo
     piped_to_complete || call.has_named_flag("ignore-errors") || call.has_named_flag("i")
 }
 
-/// Block ids of the closures, blocks and subexpressions directly inside an element.
-fn child_blocks(pipeline: &Pipeline, idx: usize, context: &LintContext) -> Vec<BlockId> {
+/// Block ids of the closures, blocks and subexpressions directly inside an element, each with
+/// whether it is a body (block or closure) rather than a value (subexpression).
+fn child_blocks(pipeline: &Pipeline, idx: usize, context: &LintContext) -> Vec<(BlockId, bool)> {
     let mut ids = Vec::new();
     pipeline.elements[idx]
         .expr
         .traverse_with_parent(context, None, &mut |expr, _| {
             if let Some(id) = expr.extract_block_id() {
-                ids.push(id);
+                ids.push((id, matches!(expr.expr, Expr::Block(_) | Expr::Closure(_))));
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -170,11 +183,19 @@ impl Walk<'_> {
 
     /// Check every pipeline of `block`, then its nested blocks; `checked` blocks report nothing.
     /// `outer`: what the block's value flows into when the block sits in a transparent element.
-    fn block(&mut self, block: &Block, id: Option<BlockId>, checked: bool, outer: Option<&str>) {
+    /// `flows`: the block's value is used (returned, bound, piped); as a statement nu raises.
+    fn block(
+        &mut self,
+        block: &Block,
+        id: Option<BlockId>,
+        checked: bool,
+        outer: Option<&str>,
+        flows: bool,
+    ) {
         let context = self.context;
         let count = block.pipelines.len();
         for (pi, pipeline) in block.pipelines.iter().enumerate() {
-            let is_tail = pi + 1 == count;
+            let is_tail = flows && pi + 1 == count;
             for (i, element) in pipeline.elements.iter().enumerate() {
                 if let Expr::ExternalCall(head, _) = &element.expr.expr
                     && !checked
@@ -188,8 +209,9 @@ impl Walk<'_> {
                         Detection::from_global_span(
                             format!(
                                 "External command '{name}' fails silently: {reason}, so nu raises \
-                                 no error on a non-zero exit. Pipe it to 'complete' and check \
-                                 'exit_code', or wrap it in 'try'."
+                                 no error on a non-zero exit. Run it as a statement (`o> /dev/null` \
+                                 to drop output), collect it first, or check 'complete''s \
+                                 'exit_code' on it alone."
                             ),
                             element.expr.span,
                         )
@@ -204,13 +226,17 @@ impl Walk<'_> {
                 } else {
                     None
                 };
-                for child in child_blocks(pipeline, i, context) {
+                let bodies_flow = !is_statement_body(pipeline, i, context)
+                    || is_last
+                    || pipeline.elements.len() > i + 1;
+                for (child, is_body) in child_blocks(pipeline, i, context) {
                     let child_block = context.working_set.get_block(child);
                     self.block(
                         child_block,
                         Some(child),
                         inner_checked,
                         inner_outer.as_deref(),
+                        bodies_flow || !is_body,
                     );
                 }
             }
@@ -237,9 +263,10 @@ impl DetectFix for UnhandledSilentExternalError {
              is collected (`let x = ^cmd`, `(^cmd)`, `^cmd | str trim`, `| from json`, `| save`) \
              or is the last stage of a pipe. It stays silent when its output is piped into a \
              streaming consumer (`lines`, `each`, `where`, `length`, `first`, `is-empty`, …) \
-             whose value flows on, into `ignore`, into another external (only the last stage's \
-             exit code is checked), or when it is returned from a custom command whose caller \
-             streams it. This rule flags only those silent cases. `try`, `do --ignore-errors` \
+             whose value flows on, into `ignore`, into another external whose pipe's value flows \
+             on (`let x = ^a | ^b`, `^a | ^b | complete`, a def's tail: only the last stage's \
+             exit code is checked; a statement `^a | ^b` raises), or when it is returned from a \
+             custom command whose caller streams it. This rule flags only those silent cases. `try`, `do --ignore-errors` \
              and `do { … } | complete` count as handled. `unhandled_external_error` flags every \
              external that can fail; this rule is its subset that nu does not already catch.",
         )
@@ -259,7 +286,8 @@ impl DetectFix for UnhandledSilentExternalError {
             streamed: streamed_bodies(context),
             found: Vec::new(),
         };
-        walk.block(context.ast, None, false, None);
+        // The file's last pipeline runs as a statement.
+        walk.block(context.ast, None, false, None, false);
         Self::no_fix(walk.found)
     }
 }
