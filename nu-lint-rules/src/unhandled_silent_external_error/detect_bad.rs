@@ -41,6 +41,31 @@ fn detect_external_to_external_tail() {
 }
 
 #[test]
+fn detect_external_pipe_into_complete() {
+    RULE.assert_detects("let r = (^curl -fsSL https://example.com/i.sh | ^sh | complete)");
+}
+
+#[test]
+fn detect_external_pipe_def_tail() {
+    RULE.assert_detects("def main [] { ^git show HEAD:a.go | ^gofmt }");
+}
+
+#[test]
+fn detect_external_pipe_do_statement() {
+    RULE.assert_detects(
+        r#"
+        do { ^tar -cf - . | ^ssh host 'tar -xf -' }
+        print done
+    "#,
+    );
+}
+
+#[test]
+fn detect_if_value_streams() {
+    RULE.assert_detects("let files = if true { ^git ls-files | lines } else { [] }");
+}
+
+#[test]
 fn detect_str_join_streams() {
     RULE.assert_detects("let x = ^git log --format=%s | str join ','");
 }

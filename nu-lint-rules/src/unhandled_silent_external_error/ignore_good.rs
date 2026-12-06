@@ -31,6 +31,28 @@ fn ignore_non_tail_external_pipe() {
     );
 }
 
+#[test]
+fn ignore_file_tail_external_pipe() {
+    RULE.assert_ignores("^tar -cf - . | ^ssh host 'tar -xf -'");
+}
+
+#[test]
+fn ignore_file_tail_lines() {
+    RULE.assert_ignores("^git fetch | lines");
+}
+
+#[test]
+fn ignore_if_statement_external_pipe() {
+    RULE.assert_ignores(
+        r#"
+        def deploy [] {
+            if true { ^tar -cf - . | ^ssh host 'tar -xf -' }
+            print done
+        }
+    "#,
+    );
+}
+
 // Collected values: nu raises as well.
 #[test]
 fn ignore_let_bound_bare() {
