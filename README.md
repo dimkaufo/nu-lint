@@ -214,7 +214,7 @@ Most rules have automatic fixes. Run `nu-lint rules` to see the rules with their
 
 <!-- start-rule-groups -->
 <details>
-<summary><code>catch-runtime-failures</code> (22 rules): Stop scripts that parse fine from failing or misbehaving at runtime.</summary>
+<summary><code>catch-runtime-failures</code> (23 rules): Stop scripts that parse fine from failing or misbehaving at runtime.</summary>
 
 - `add_hat_external_commands` (auto-fix): Always use the `^` prefix on external commands
 - `fragile_last_exit_code` (auto-fix): Fragile `LAST_EXIT_CODE` check
@@ -235,6 +235,7 @@ Most rules have automatic fixes. Run `nu-lint rules` to see the rules with their
 - `unchecked_cell_path_index` (auto-fix): Cell path numeric index access may panic on empty lists
 - `unchecked_get_index` (auto-fix): Use optional cell path `$list.0?` over `get` for index access
 - `unhandled_external_error`: Unhandled external command error
+- `unhandled_silent_external_error`: External command fails silently
 - `spread_list_to_external` (auto-fix): List variables passed to external commands should be spread with `...`
 - `glob_may_drop_quotes` (auto-fix): Quoted glob pattern treated as literal
 - `require_main_with_stdin`: Scripts using $in must define a main function

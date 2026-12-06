@@ -90,6 +90,7 @@ pub mod unchecked_cell_path_index;
 pub mod unchecked_get_index;
 pub mod unescaped_interpolation;
 pub mod unhandled_external_error;
+pub mod unhandled_silent_external_error;
 pub mod unnecessary_accumulate;
 pub mod unnecessary_mut;
 pub mod unsafe_dynamic_record_access;
@@ -257,4 +258,5 @@ pub const USED_RULES: &[&dyn Rule] = &[
     upstream::nu_deprecated::RULE,
     upstream::nu_parse_error::RULE,
     unhandled_external_error::RULE,
+    unhandled_silent_external_error::RULE,
 ];

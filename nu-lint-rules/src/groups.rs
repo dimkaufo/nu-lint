@@ -23,6 +23,7 @@ const CATCH_RUNTIME_FAILURES: Group = Group {
         super::unchecked_cell_path_index::RULE,
         super::unchecked_get_index::RULE,
         super::unhandled_external_error::RULE,
+        super::unhandled_silent_external_error::RULE,
         super::spread_list_to_external::RULE,
         super::glob_may_drop_quotes::RULE,
         super::require_main_with_stdin::RULE,
