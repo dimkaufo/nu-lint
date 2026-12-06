@@ -192,8 +192,15 @@ impl LintEngine {
 
     #[must_use]
     pub fn lint_str(&self, source: &str) -> Vec<Violation> {
+        self.lint_source(source, None)
+    }
+
+    /// Lint in-memory source that lives at `path` (an editor buffer), so relative
+    /// `use`/`source` resolve from its directory rather than the process cwd.
+    #[must_use]
+    pub fn lint_source(&self, source: &str, path: Option<&Path>) -> Vec<Violation> {
         let (block, working_set, file_offset) =
-            parse_source(self.engine_state, source.as_bytes(), None);
+            parse_source(self.engine_state, source.as_bytes(), path);
         self.lint_parsed(source, &block, &working_set, file_offset)
     }
 
