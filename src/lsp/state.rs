@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf};
 
 use lsp_types::{CodeActionOrCommand, Diagnostic, Hover, Range, TextDocumentPositionParams, Uri};
 use nu_lint_analysis::violation::Violation;
@@ -14,6 +14,15 @@ pub struct DocumentState {
     pub content: String,
     pub line_index: LineIndex,
     pub violations: Vec<Violation>,
+}
+
+/// Filesystem path of a `file://` document; `None` for other schemes.
+fn document_path(uri: &Uri) -> Option<PathBuf> {
+    if !uri.scheme().is_some_and(|s| s.as_str() == "file") {
+        return None;
+    }
+    let path = uri.path().as_estr().decode().into_string().ok()?;
+    Some(PathBuf::from(path.as_ref()))
 }
 
 pub struct ServerState {
@@ -36,7 +45,9 @@ impl ServerState {
     }
 
     pub fn lint_document(&mut self, uri: &Uri, content: &str) -> Vec<Diagnostic> {
-        let violations = self.engine.lint_str(content);
+        let violations = self
+            .engine
+            .lint_source(content, document_path(uri).as_deref());
         let line_index = LineIndex::new(content);
 
         let mut diagnostics = vec![];
@@ -118,5 +129,35 @@ impl ServerState {
         });
 
         build_hover(violations_at_pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, str::FromStr};
+
+    use super::*;
+
+    #[test]
+    fn relative_use_resolves_from_document_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("with space");
+        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::write(root.join("lib/helper.nu"), "export def hi [] { 'hi' }\n").unwrap();
+        let script = root.join("main.nu");
+        let source = "use lib/helper.nu\n\nhelper hi\n";
+        fs::write(&script, source).unwrap();
+
+        let encoded = script.to_str().unwrap().replace(' ', "%20");
+        let uri = Uri::from_str(&format!("file://{encoded}")).unwrap();
+        let mut state = ServerState::new(Config::default(), false);
+        let diagnostics = state.lint_document(&uri, source);
+
+        assert!(
+            diagnostics
+                .iter()
+                .all(|d| !d.message.contains("Module not found")),
+            "{diagnostics:#?}"
+        );
     }
 }
